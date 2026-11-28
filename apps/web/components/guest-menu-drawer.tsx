@@ -133,7 +133,7 @@ export default function GuestMenuDrawer({
               onClick={close}
               className="absolute inset-0 h-full w-full animate-fade cursor-default bg-black/45 backdrop-blur-sm"
             />
-            <div className="animate-drawer absolute inset-y-0 right-0 z-10 flex w-72 max-w-[85vw] flex-col border-l border-line bg-canvas/40 backdrop-blur-2xl shadow-float">
+            <div className="animate-drawer absolute inset-y-0 right-0 z-10 flex w-72 max-w-[85vw] flex-col border-l border-line bg-canvas/30 backdrop-blur-2xl shadow-float">
             <div className="flex items-center justify-between border-b border-line/60 px-4 py-3.5">
               <p className="text-sm font-black">فهرست</p>
               <button
