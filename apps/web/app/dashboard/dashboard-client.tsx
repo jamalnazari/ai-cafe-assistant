@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import NextImage from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -17,7 +18,7 @@ import {
   ImagePlus,
   Info,
   LoaderCircle,
-  LogOut,
+  Menu as MenuIcon,
   Palette,
   Pencil,
   Plus,
@@ -28,6 +29,7 @@ import {
   Trash2,
   TriangleAlert,
   UtensilsCrossed,
+  X,
 } from "lucide-react";
 
 import MenuCategoryNav from "@/components/menu-category-nav";
@@ -44,6 +46,10 @@ import {
 } from "@/lib/format";
 import { DEFAULT_THEME, THEMES, type ThemeId } from "@/lib/theme";
 import { useCategoryScrollSpy } from "@/lib/use-category-scroll-spy";
+import DashboardNavigation, {
+  DASHBOARD_TAB_META,
+  type DashboardTabId,
+} from "./dashboard-nav";
 import type {
   BrandingKind,
   MenuItem,
@@ -212,11 +218,39 @@ export default function DashboardClient({
   const [savingContact, setSavingContact] = useState(false);
   const [contactError, setContactError] = useState<string | null>(null);
 
-  // چیدمان استاندارد پنل: تب‌های همیشه‌نمایان (منو / هویت / تماس / QR)
-  // که در دسکتاپ و موبایل یکسان عمل می‌کنند.
-  const [activeTab, setActiveTab] = useState<"menu" | "brand" | "contact" | "qr">(
-    "menu",
-  );
+  // چیدمان استاندارد پنل: سایدبار در دسکتاپ و کشوی همبرگری در موبایل؛
+  // هر لحظه فقط محتوای یک بخش نمایش داده می‌شود.
+  const [activeTab, setActiveTab] = useState<DashboardTabId>("menu");
+  const [navOpen, setNavOpen] = useState(false);
+  const drawerPanelRef = useRef<HTMLDivElement | null>(null);
+
+  const selectTab = useCallback((tab: DashboardTabId) => {
+    setActiveTab(tab);
+    setNavOpen(false);
+  }, []);
+
+  // کشوی موبایل: قفل اسکرول صفحه، بستن با Escape و بسته‌شدن خودکار در دسکتاپ.
+  useEffect(() => {
+    if (!navOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    drawerPanelRef.current?.focus({ preventScroll: true });
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setNavOpen(false);
+    };
+    const desktopQuery = window.matchMedia("(min-width: 1024px)");
+    const handleBreakpoint = (event: MediaQueryListEvent) => {
+      if (event.matches) setNavOpen(false);
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    desktopQuery.addEventListener("change", handleBreakpoint);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+      desktopQuery.removeEventListener("change", handleBreakpoint);
+    };
+  }, [navOpen]);
 
   const items = useMemo(() => menu?.items ?? [], [menu]);
 
@@ -994,11 +1028,51 @@ export default function DashboardClient({
     (categoryName) => categoryName !== categoryPendingDelete,
   );
 
+  const activeTabMeta = DASHBOARD_TAB_META[activeTab];
+  const ownerLabel = ownerUsername || ownerEmail;
+
   return (
-    <div className="min-h-screen overflow-x-clip pb-24 lg:pb-16">
-      <header className="sticky top-0 z-40 border-b border-line/60 bg-canvas/80 backdrop-blur-xl print:hidden">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4">
-          <div className="flex min-w-0 items-center gap-2.5">
+    <div className="min-h-dvh overflow-x-clip lg:grid lg:grid-cols-[17.5rem_minmax(0,1fr)]">
+      <a
+        href="#dashboard-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:right-4 focus:top-4 focus:z-[90] focus:rounded-xl focus:bg-primary focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-on-primary"
+      >
+        پرش به محتوای اصلی
+      </a>
+
+      {/* سایدبار ثابت دسکتاپ */}
+      <aside className="sticky top-0 hidden h-dvh border-e border-line/70 bg-canvas/80 lg:block print:hidden">
+        <DashboardNavigation
+          activeTab={activeTab}
+          onSelect={selectTab}
+          itemCount={items.length}
+          restaurantName={menu?.restaurant_name ?? null}
+          restaurantLabel={menu?.restaurant_label}
+          logoUrl={menu?.logo_url}
+          ownerLabel={ownerLabel}
+          restaurantSlug={restaurantSlug}
+          loggingOut={loggingOut}
+          onLogout={() => void handleLogout()}
+        />
+      </aside>
+
+      {/* ستون محتوای اصلی */}
+      <div className="flex min-w-0 flex-col pb-24 lg:pb-10">
+        {/* هدر موبایل با دکمهٔ همبرگری */}
+        <header className="sticky top-0 z-40 border-b border-line/60 bg-canvas/85 backdrop-blur-xl lg:hidden print:hidden">
+          <div className="flex h-16 items-center gap-2 px-3 sm:px-4">
+            <button
+              type="button"
+              onClick={() => setNavOpen(true)}
+              aria-haspopup="dialog"
+              aria-expanded={navOpen}
+              aria-controls="dashboard-mobile-nav"
+              aria-label="باز کردن ناوبری پنل"
+              title="ناوبری پنل"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line bg-surface text-ink-soft shadow-sm transition-colors hover:border-primary/40 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <MenuIcon className="h-5 w-5" aria-hidden="true" />
+            </button>
             <span className="relative grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-2xl bg-primary text-on-primary shadow-md shadow-primary/25">
               {menu?.logo_url ? (
                 <NextImage
@@ -1012,61 +1086,93 @@ export default function DashboardClient({
                 <Coffee className="h-5 w-5" aria-hidden="true" />
               )}
             </span>
-            <div className="min-w-0">
-              <h1 className="max-w-[9.5rem] truncate text-[13px] font-black sm:max-w-none sm:text-sm">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[13px] font-black">
                 {menu
                   ? `${menu.restaurant_label ?? "کافه"} ${menu.restaurant_name}`
                   : "پنل مدیریت"}
-              </h1>
-              <p
-                className="hidden truncate text-[10px] text-ink-faint sm:block"
-                dir="ltr"
-                title={ownerUsername || ownerEmail}
-              >
-                {ownerUsername || ownerEmail}
               </p>
+              <p className="truncate text-[10px] text-ink-faint">{activeTabMeta.title}</p>
             </div>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <Link
               href={`/r/${restaurantSlug}`}
               target="_blank"
               rel="noreferrer"
-              className="hidden items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-2 text-[11px] font-bold text-ink-soft shadow-sm transition-colors hover:border-primary/40 hover:text-primary md:inline-flex"
+              aria-label="مشاهدهٔ منوی مشتری"
+              title="مشاهدهٔ منوی مشتری"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line bg-surface text-ink-soft shadow-sm transition-colors hover:border-primary/40 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              پیش‌نمایش منو
+              <ExternalLink className="h-4 w-4" aria-hidden="true" />
             </Link>
-            <ThemeSwitcher />
-            <button
-              type="button"
-              onClick={handleLogout}
-              disabled={loggingOut}
-              aria-label="خروج از حساب"
-              title="خروج از حساب"
-              className="grid h-9 w-9 place-items-center rounded-full border border-line bg-surface text-ink-soft shadow-sm transition-colors hover:border-danger/40 hover:text-danger disabled:opacity-50 sm:h-10 sm:w-10"
-            >
-              {loggingOut ? (
-                <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <LogOut className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
+            <ThemeSwitcher showLabel={false} />
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main className="mx-auto max-w-6xl space-y-5 px-4 py-5 sm:py-6 print:hidden">
+        {/* کشوی ناوبری موبایل */}
+        {navOpen &&
+          createPortal(
+            <div
+              className="fixed inset-0 z-[70] lg:hidden"
+              role="dialog"
+              aria-modal="true"
+              aria-label="ناوبری پنل"
+            >
+              <button
+                type="button"
+                aria-label="بستن ناوبری"
+                onClick={() => setNavOpen(false)}
+                className="absolute inset-0 h-full w-full animate-fade cursor-default bg-black/45 backdrop-blur-sm"
+              />
+              <div
+                id="dashboard-mobile-nav"
+                ref={drawerPanelRef}
+                tabIndex={-1}
+                className="animate-drawer absolute inset-y-0 right-0 z-10 w-80 max-w-[88vw] border-l border-line bg-canvas shadow-float outline-none"
+              >
+                <button
+                  type="button"
+                  onClick={() => setNavOpen(false)}
+                  aria-label="بستن ناوبری"
+                  title="بستن"
+                  className="absolute left-3 top-4 z-20 grid h-10 w-10 place-items-center rounded-full border border-line bg-surface text-ink-soft shadow-sm transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <DashboardNavigation
+                  activeTab={activeTab}
+                  onSelect={selectTab}
+                  itemCount={items.length}
+                  restaurantName={menu?.restaurant_name ?? null}
+                  restaurantLabel={menu?.restaurant_label}
+                  logoUrl={menu?.logo_url}
+                  ownerLabel={ownerLabel}
+                  restaurantSlug={restaurantSlug}
+                  loggingOut={loggingOut}
+                  onLogout={() => void handleLogout()}
+                />
+              </div>
+            </div>,
+            document.body,
+          )}
+
+        <main
+          id="dashboard-content"
+          className="mx-auto w-full max-w-6xl flex-1 space-y-5 px-4 py-5 sm:py-6 print:hidden"
+        >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-wide text-primary">
-              پنل صاحب کافه
-            </p>
-            <h2 className="mt-1 text-xl font-black">مدیریت منو</h2>
+            <nav aria-label="مسیر صفحه" className="text-[10px] font-bold text-ink-faint">
+              <ol className="flex items-center gap-1.5">
+                <li>پنل صاحب مجموعه</li>
+                <li aria-hidden="true">/</li>
+                <li aria-current="page" className="text-primary">
+                  {activeTabMeta.title}
+                </li>
+              </ol>
+            </nav>
+            <h1 className="mt-1.5 text-xl font-black sm:text-2xl">{activeTabMeta.title}</h1>
             <p className="mt-1 max-w-lg text-[11px] leading-5 text-ink-soft">
-              دسته‌بندی‌ها و آیتم‌ها را همین‌جا مدیریت کنید؛ تغییرات همان لحظه
-              در منوی مشتری دیده می‌شود.
+              {activeTabMeta.description}
             </p>
           </div>
           <div className="flex gap-2 sm:justify-end">
@@ -1074,25 +1180,27 @@ export default function DashboardClient({
               href={`/r/${restaurantSlug}`}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl border border-line bg-surface px-3 py-3 text-[11px] font-bold text-ink-soft shadow-sm transition-colors hover:border-primary/40 hover:text-primary sm:flex-none md:hidden"
+              className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-2xl border border-line bg-surface px-3 text-[11px] font-bold text-ink-soft shadow-sm transition-colors hover:border-primary/40 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:flex-none"
             >
               <ExternalLink className="h-4 w-4" aria-hidden="true" />
-              پیش‌نمایش
+              پیش‌نمایش منو
             </Link>
-            <button
-              type="button"
-              onClick={() => openCreateModal()}
-              disabled={categoryNames.length === 0}
-              title={
-                categoryNames.length === 0
-                  ? "ابتدا یک دسته‌بندی بسازید"
-                  : "افزودن آیتم جدید"
-              }
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-primary px-4 py-3 text-[11px] font-bold text-on-primary shadow-lg shadow-primary/20 transition-all hover:bg-primary-strong active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              افزودن آیتم جدید
-            </button>
+            {activeTab === "menu" && (
+              <button
+                type="button"
+                onClick={() => openCreateModal()}
+                disabled={categoryNames.length === 0}
+                title={
+                  categoryNames.length === 0
+                    ? "ابتدا یک دسته‌بندی بسازید"
+                    : "افزودن آیتم جدید"
+                }
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-2xl bg-primary px-4 text-[11px] font-bold text-on-primary shadow-lg shadow-primary/20 transition-all hover:bg-primary-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                افزودن آیتم جدید
+              </button>
+            )}
           </div>
         </div>
 
@@ -1118,65 +1226,26 @@ export default function DashboardClient({
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          <StatCard
-            icon={UtensilsCrossed}
-            label="آیتم‌های منو"
-            value={items.length}
-          />
-          <StatCard icon={Tags} label="دسته‌بندی‌ها" value={categoryNames.length} />
-          <StatCard
-            icon={ImageIcon}
-            label="دارای تصویر"
-            value={items.filter((item) => Boolean(item.image_url)).length}
-          />
-          <StatCard
-            icon={Flame}
-            label="آیتم تند"
-            value={items.filter((item) => item.is_spicy).length}
-          />
-        </div>
-
-        {/* ناوبری استاندارد پنل: هر لحظه فقط یک بخش */}
-        <nav
-          role="tablist"
-          aria-label="بخش‌های پنل"
-          className="sticky top-16 z-30 flex gap-1 overflow-x-auto rounded-2xl border border-line/60 bg-canvas/95 p-1.5 backdrop-blur-xl"
-        >
-          {(
-            [
-              { id: "menu", label: "منو", icon: UtensilsCrossed, badge: formatNumber(items.length) },
-              { id: "brand", label: "هویت و ظاهر", icon: Palette, badge: null },
-              { id: "contact", label: "تماس و معرفی", icon: Store, badge: null },
-              { id: "qr", label: "کد QR", icon: QrCode, badge: null },
-            ] as const
-          ).map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setActiveTab(tab.id)}
-                className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-[11px] font-bold transition-colors",
-                  active
-                    ? "bg-surface text-primary shadow-sm"
-                    : "text-ink-soft hover:text-ink",
-                )}
-              >
-                <tab.icon className="h-4 w-4" aria-hidden="true" />
-                {tab.label}
-                {tab.badge && (
-                  <span className="rounded-full bg-primary-soft px-1.5 py-0.5 text-[9px] font-black text-primary tabular-nums">
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
+        {activeTab === "menu" && (
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <StatCard
+              icon={UtensilsCrossed}
+              label="آیتم‌های منو"
+              value={items.length}
+            />
+            <StatCard icon={Tags} label="دسته‌بندی‌ها" value={categoryNames.length} />
+            <StatCard
+              icon={ImageIcon}
+              label="دارای تصویر"
+              value={items.filter((item) => Boolean(item.image_url)).length}
+            />
+            <StatCard
+              icon={Flame}
+              label="آیتم تند"
+              value={items.filter((item) => item.is_spicy).length}
+            />
+          </div>
+        )}
 
         <section
           className={cn(
@@ -1186,7 +1255,7 @@ export default function DashboardClient({
         >
             <div className="flex items-center justify-between gap-3 px-4 pb-3 pt-4 sm:px-5">
               <div className="min-w-0">
-                <h3 className="text-sm font-black">آیتم‌های منو</h3>
+                <h2 className="text-sm font-black">آیتم‌های منو</h2>
                 <p className="mt-0.5 text-[10px] text-ink-faint">
                   {formatNumber(items.length)} آیتم در{" "}
                   {formatNumber(categoryNames.length)} دسته‌بندی
@@ -1211,7 +1280,7 @@ export default function DashboardClient({
               navRef={navRef}
               tone="surface"
               sticky
-              topClassName="top-[7.5rem] lg:top-16"
+              topClassName="top-16 lg:top-4"
               className="border-y border-line/60"
               containerClassName="flex items-center gap-2 px-4 py-2.5 sm:px-5"
               action={
@@ -1234,9 +1303,9 @@ export default function DashboardClient({
                   <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-primary-soft text-primary">
                     <Tags className="h-5 w-5" aria-hidden="true" />
                   </span>
-                  <h4 className="mt-3 text-xs font-black">
+                  <h3 className="mt-3 text-xs font-black">
                     ابتدا یک دسته‌بندی بسازید
-                  </h4>
+                  </h3>
                   <p className="mt-1 text-[10px] leading-5 text-ink-faint">
                     برای افزودن آیتم، ابتدا در بخش «دسته‌بندی‌ها» یک دسته
                     ایجاد کنید.
@@ -1258,7 +1327,7 @@ export default function DashboardClient({
                       <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-line bg-surface-muted text-primary">
                         <Tags className="h-3.5 w-3.5" aria-hidden="true" />
                       </span>
-                      <h4 className="text-xs font-black">{categoryName}</h4>
+                      <h3 className="text-xs font-black">{categoryName}</h3>
                       <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[9px] font-bold text-ink-faint">
                         {formatNumber(categoryItems.length)} آیتم
                       </span>
@@ -1425,7 +1494,7 @@ export default function DashboardClient({
             </div>
           </section>
 
-          <aside className="min-w-0 space-y-4">
+          <div className="min-w-0 space-y-4">
             <section
               className={cn(
                 "rounded-3xl border border-line bg-surface shadow-card",
@@ -1437,7 +1506,7 @@ export default function DashboardClient({
                   <Store className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-sm font-black">هویت کافه</h3>
+                  <h2 className="text-sm font-black">هویت کافه</h2>
                   <p className="text-[10px] text-ink-faint">
                     نام، لوگو و پس‌زمینهٔ صفحهٔ مشتری
                   </p>
@@ -1652,7 +1721,7 @@ export default function DashboardClient({
                   <Palette className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-sm font-black">تم پیش‌فرض صفحهٔ مشتری</h3>
+                  <h2 className="text-sm font-black">تم پیش‌فرض صفحهٔ مشتری</h2>
                   <p className="text-[10px] text-ink-faint">
                     مشتری‌ها وقتی خودشان تمی انتخاب نکرده‌اند، صفحه را با این تم
                     می‌بینند
@@ -1770,14 +1839,14 @@ export default function DashboardClient({
                   <Store className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <h3 className="flex items-center gap-1.5 text-sm font-black">
+                  <h2 className="flex items-center gap-1.5 text-sm font-black">
                     اطلاعات تماس و ساعات کاری
                     {!(menu?.restaurant_address && menu?.restaurant_phone) && (
                       <span className="rounded-full bg-warning-soft px-1.5 py-0.5 text-[9px] font-bold text-warning">
                         تکمیل نشده
                       </span>
                     )}
-                  </h3>
+                  </h2>
                   <p className="text-[10px] text-ink-faint">
                     در صفحهٔ عمومی کافه و نتایج جست‌وجوی گوگل نمایش داده می‌شود
                   </p>
@@ -1950,14 +2019,14 @@ export default function DashboardClient({
                   <Info className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <h3 className="flex items-center gap-1.5 text-sm font-black">
+                  <h2 className="flex items-center gap-1.5 text-sm font-black">
                     دربارهٔ مجموعه
                     {!menu?.restaurant_about && (
                       <span className="rounded-full bg-warning-soft px-1.5 py-0.5 text-[9px] font-bold text-warning">
                         تکمیل نشده
                       </span>
                     )}
-                  </h3>
+                  </h2>
                   <p className="text-[10px] text-ink-faint">
                     دستیار هوشمند این توضیحات را هم می‌خواند
                   </p>
@@ -2046,7 +2115,7 @@ export default function DashboardClient({
                   <Tags className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-sm font-black">دسته‌بندی‌ها</h3>
+                  <h2 className="text-sm font-black">دسته‌بندی‌ها</h2>
                   <p className="text-[10px] text-ink-faint">
                     {formatNumber(categoryNames.length)} دسته‌بندی ساخته‌شده
                   </p>
@@ -2146,7 +2215,7 @@ export default function DashboardClient({
                   <QrCode className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-sm font-black">کد QR میزها</h3>
+                  <h2 className="text-sm font-black">کد QR میزها</h2>
                   <p className="text-[10px] text-ink-faint">
                     اسکن مشتری، منو را باز می‌کند
                   </p>
@@ -2186,8 +2255,27 @@ export default function DashboardClient({
                 </div>
               </div>
             </section>
-          </aside>
-      </main>
+          </div>
+
+          <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-4 text-[10px] text-ink-faint">
+            <p>
+              {menu
+                ? `${menu.restaurant_label ?? "کافه"} ${menu.restaurant_name}`
+                : "پنل مدیریت"}{" "}
+              · پنل مدیریت منوی دیجیتال
+            </p>
+            <Link
+              href={`/r/${restaurantSlug}`}
+              target="_blank"
+              rel="noreferrer"
+              dir="ltr"
+              className="font-bold text-ink-soft transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              /r/{restaurantSlug}
+            </Link>
+          </footer>
+        </main>
+      </div>
 
       {/* --- فرم افزودن یا ویرایش آیتم --- */}
       <Modal
@@ -2617,16 +2705,18 @@ export default function DashboardClient({
         </div>
       </Modal>
 
-      {/* دکمهٔ شناور افزودن آیتم برای موبایل */}
-      <button
-        type="button"
-        onClick={() => openCreateModal()}
-        disabled={categoryNames.length === 0}
-        className="fixed bottom-5 left-4 z-40 inline-flex items-center gap-1.5 rounded-2xl bg-primary px-4 py-3 text-[11px] font-bold text-on-primary shadow-lg shadow-primary/30 transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 lg:hidden print:hidden"
-      >
-        <Plus className="h-4 w-4" aria-hidden="true" />
-        آیتم جدید
-      </button>
+      {/* دکمهٔ شناور افزودن آیتم؛ فقط در موبایل و فقط در بخش منو */}
+      {activeTab === "menu" && (
+        <button
+          type="button"
+          onClick={() => openCreateModal()}
+          disabled={categoryNames.length === 0}
+          className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-4 z-40 inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-primary px-4 py-3 text-[11px] font-bold text-on-primary shadow-lg shadow-primary/30 transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 lg:hidden print:hidden"
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          آیتم جدید
+        </button>
+      )}
 
       <ToastViewport toasts={toasts} onDismiss={dismiss} />
 
