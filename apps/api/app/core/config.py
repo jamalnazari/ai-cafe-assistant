@@ -11,8 +11,9 @@ API_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_SECRET_KEY = "dev-secret-key-change-in-production"
 DEFAULT_OWNER_PASSWORD = "123456"
 # حساب مدیر کل سامانه (مدیریت کافه‌ها و کاربران)
+# رمز پیش‌فرض فقط برای توسعهٔ محلی است؛ در production راه‌اندازی متوقف می‌شود.
 DEFAULT_ADMIN_USERNAME = "jamal"
-DEFAULT_ADMIN_PASSWORD = "Jamal@1381"
+DEFAULT_ADMIN_PASSWORD = "admin-dev-password"
 
 logger = logging.getLogger("cafe.config")
 
@@ -141,9 +142,9 @@ class Settings(BaseSettings):
             )
 
         if self.ADMIN_PASSWORD == DEFAULT_ADMIN_PASSWORD:
-            logger.warning(
-                "رمز حساب مدیر کل هنوز رمز پیش‌فرض است؛ متغیر ADMIN_PASSWORD را "
-                "در .env تغییر دهید."
+            problems.append(
+                "ADMIN_PASSWORD هنوز رمز پیش‌فرض است. متغیر ADMIN_PASSWORD را "
+                "در .env با یک رمز قوی تنظیم کنید."
             )
 
         if self.LLM_PROVIDER != "mock" and self.AI_API_KEY in {"", "mock-key"}:

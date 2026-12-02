@@ -76,7 +76,7 @@ def test_admin_can_create_cafe_on_legacy_database(tmp_path):
         with TestClient(main.app) as client:
             login = client.post(
                 "/api/v1/auth/login",
-                json={"username": "jamal", "password": "Jamal@1381"},
+                json={"username": "jamal", "password": "admin-dev-password"},
             )
             created = client.post(
                 "/api/v1/admin/restaurants",

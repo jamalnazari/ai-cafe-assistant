@@ -37,3 +37,9 @@ pytest-of-*/
 
 # Temporary files
 staged.txt
+
+# Local tooling artifacts (این session)
+vps-backups/
+.acl-recovery/
+apps/api/.test-tmp/
+apps/api/.tmp-pip/

@@ -9,7 +9,7 @@ from app.providers.llm import LLMUnavailableError, RacingLLMProvider
 from main import app
 
 ADMIN_USERNAME = "jamal"
-ADMIN_PASSWORD = "Jamal@1381"
+ADMIN_PASSWORD = "admin-dev-password"
 
 
 @pytest.fixture

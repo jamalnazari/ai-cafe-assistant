@@ -406,13 +406,12 @@ async def ensure_admin_user(session: AsyncSession) -> None:
 
 
 async def link_orphan_owners(session: AsyncSession) -> None:
-    """کاربران صاحب کافه‌ای که به کافه‌ای وصل نیستند را به کافهٔ پیش‌فرض وصل می‌کند."""
-    first_restaurant = (
-        await session.execute(select(RestaurantModel).order_by(RestaurantModel.id))
-    ).scalars().first()
-    if first_restaurant is None:
-        return
+    """کاربران صاحبِ کافه‌ای که به کافه‌ای وصل نیستند را گزارش می‌کند.
 
+    اتصال خودکار به اولین کافه، مدیریت کافه‌ای را که کاربر هرگز مالکش نبوده
+    می‌دهد (اضافه‌صلاحیتی)؛ پس فقط هشدار می‌دهیم و مدیر کل باید از پنل، کافهٔ
+    صاحب را تعیین کند.
+    """
     orphans = (
         await session.execute(
             select(UserModel).where(
@@ -422,7 +421,10 @@ async def link_orphan_owners(session: AsyncSession) -> None:
         )
     ).scalars().all()
     for owner in orphans:
-        owner.restaurant_id = first_restaurant.id
+        logger.warning(
+            "کاربر صاحب کافه %r به هیچ کافه‌ای وصل نیست؛ از پنل مدیر کل کافهٔ او را تعیین کنید.",
+            owner.username or owner.email,
+        )
 
 
 def parse_env_text(text_content: str) -> list[tuple[str, str, str | None]]:

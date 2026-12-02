@@ -301,7 +301,12 @@ export default function DashboardClient({
       ? (items.find((item) => item.id === editingItemKey) ?? null)
       : null;
 
+  // شمارندهٔ درخواست‌ها: اگر چند به‌روزرسانی هم‌زمان رخ دهد (ذخیره + آپلود و…)
+  // فقط پاسخِ آخرین درخواست روی state نوشته می‌شود تا پاسخ قدیمی‌تر بازنویسی نکند.
+  const fetchMenuSequence = useRef(0);
+
   const fetchMenu = useCallback(async () => {
+    const requestId = ++fetchMenuSequence.current;
     try {
       const response = await fetch(`/api/v1/restaurants/${restaurantSlug}/menu`, {
         cache: "no-store",
@@ -312,9 +317,12 @@ export default function DashboardClient({
           await getResponseError(response, "دریافت منو ناموفق بود."),
         );
       }
-      setMenu((await response.json()) as RestaurantMenu);
+      const data = (await response.json()) as RestaurantMenu;
+      if (requestId !== fetchMenuSequence.current) return;
+      setMenu(data);
       setActionError(null);
     } catch (error) {
+      if (requestId !== fetchMenuSequence.current) return;
       setActionError(
         error instanceof Error ? error.message : "دریافت منو ناموفق بود.",
       );

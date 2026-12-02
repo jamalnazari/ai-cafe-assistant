@@ -1285,27 +1285,17 @@ async def admin_create_restaurant(
         await db.commit()
 
     except IntegrityError as exc:
+        # تداخل محدودیت دیتابیس (مثلاً نام کاربری تکراری در لحظهٔ آخر) با
+        # پیام فارسی مشخص گزارش می‌شود، نه خطای عمومی ۵۰۰.
         await db.rollback()
         logger.warning("ساخت کافه ناموفق بود: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="این نام کاربری یا نشانی کافه قبلاً ثبت شده است؛ مقدار دیگری انتخاب کنید.",
-        ) from exc
-
-    except IntegrityError:
-        # تداخل محدودیت دیتابیس (مثلاً نام کاربری تکراری در لحظهٔ آخر) با
-        # پیام فارسی مشخص گزارش می‌شود، نه خطای عمومی ۵۰۰.
-        await db.rollback()
-        logger.warning(
-            "ثبت کافه با خطای محدودیت دیتابیس ناموفق بود", exc_info=True
-        )
-        raise HTTPException(
-            status_code=409,
             detail=(
                 "ثبت کافه ممکن نشد؛ نام کاربری یا نشانی تکراری است یا یکی از "
                 "مقادیر فرم با محدودیت‌های ثبت هم‌خوان نیست."
             ),
-        )
+        ) from exc
 
     await db.refresh(restaurant)
 

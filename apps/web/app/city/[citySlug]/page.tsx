@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Clock, MapPin, Phone, UtensilsCrossed } from "lucide-react";
 
 import { CITIES, findCity } from "@/lib/cities";
-import { SITE_NAME, SITE_URL } from "@/lib/seo";
+import { SITE_NAME, SITE_URL, safeJsonLd } from "@/lib/seo";
 import { fetchPublicRestaurants } from "@/lib/server-api";
 
 export const revalidate = 300;
@@ -56,7 +56,7 @@ export default async function CityPage({ params }: PageProps) {
     <main className="mx-auto w-full max-w-3xl px-4 py-10">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(itemListJsonLd) }}
       />
       <nav aria-label="مسیر" className="text-[10px] text-ink-faint">
         <Link href="/" className="hover:text-primary">

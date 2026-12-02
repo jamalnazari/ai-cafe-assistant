@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import CafeInfoSection from "@/components/cafe-info-section";
-import { cafeMetadata, faqJsonLd, restaurantJsonLd } from "@/lib/seo";
+import { cafeMetadata, faqJsonLd, restaurantJsonLd, safeJsonLd } from "@/lib/seo";
 import { fetchMenuServer } from "@/lib/server-api";
 import { isThemeId } from "@/lib/theme";
 
@@ -57,13 +57,14 @@ export default async function GuestMenuPage({ params }: PageProps) {
       ) : null}
       <script
         type="application/ld+json"
-        // دادهٔ ساخت‌یافته از داده‌های خودِ کافه ساخته می‌شود و JSON.stringify امن است.
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(restaurant) }}
+        // دادهٔ ساخت‌یافته از متن صاحب کافه ساخته می‌شود؛ با safeJsonLd از خروج
+        // از زمینهٔ اسکریپت (XSS) جلوگیری می‌شود.
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(restaurant) }}
       />
       {faq ? (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(faq) }}
+          dangerouslySetInnerHTML={{ __html: safeJsonLd(faq) }}
         />
       ) : null}
 

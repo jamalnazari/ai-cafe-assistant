@@ -253,12 +253,28 @@ def test_production_accepts_safe_settings():
         _env_file=None,
         ENVIRONMENT="production",
         SECRET_KEY="x" * 48,
+        ADMIN_PASSWORD="Str0ng@Admin-Pass",
         LLM_PROVIDER="openai",
         AI_API_KEY="sk-real-key",
         AI_BASE_URL="https://api.routeway.ai/v1",
     )
 
     safe_settings.validate_startup()
+
+
+def test_production_rejects_default_admin_password():
+    """رمز پیش‌فرض مدیر کل در production باید راه‌اندازی را متوقف کند."""
+    unsafe_settings = Settings(
+        _env_file=None,
+        ENVIRONMENT="production",
+        SECRET_KEY="x" * 48,
+        LLM_PROVIDER="mock",
+    )
+
+    with pytest.raises(RuntimeError) as error:
+        unsafe_settings.validate_startup()
+
+    assert "ADMIN_PASSWORD" in str(error.value)
 
 
 def test_development_only_warns_about_default_secret():

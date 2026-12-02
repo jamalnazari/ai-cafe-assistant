@@ -64,6 +64,15 @@ export function cafeMetadata(menu: RestaurantMenu): Metadata {
 
 type JsonLd = Record<string, unknown>;
 
+/**
+ * سریال‌سازی امن JSON-LD برای تگ <script>: کاراکتر `<` به `\u003c` تبدیل می‌شود
+ * تا متنِ ثبت‌شدهٔ صاحب کافه نتواند از زمینهٔ اسکریپت خارج شود (XSS از طریق
+ * دنبالهٔ `</script>` بسته نشود).
+ */
+export function safeJsonLd(value: JsonLd): string {
+  return JSON.stringify(value).replace(/</g, "\\u003c");
+}
+
 /** دادهٔ ساخت‌یافتهٔ schema.org برای رستوران/کافه؛ گوگل از آن برای نتایج محلی استفاده می‌کند. */
 export function restaurantJsonLd(menu: RestaurantMenu): JsonLd {
   const url = `${SITE_URL}/r/${menu.restaurant_slug}`;

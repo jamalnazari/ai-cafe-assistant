@@ -14,7 +14,7 @@ from app.services.branding_image_service import branding_image_service
 from main import app
 
 ADMIN_USERNAME = "jamal"
-ADMIN_PASSWORD = "Jamal@1381"
+ADMIN_PASSWORD = "admin-dev-password"
 
 
 @pytest.fixture
