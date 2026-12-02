@@ -549,3 +549,77 @@ def test_upload_urls_get_long_cache_headers(admin_context):
     cache = response.headers.get("cache-control", "")
     assert "immutable" in cache
     assert "max-age=31536000" in cache
+
+
+def test_purge_requires_exact_name_confirmation(admin_context):
+    client = admin_context
+    login(client, ADMIN_USERNAME, ADMIN_PASSWORD)
+    cafe = create_cafe(client, name="تراس").json()
+    cafe_id = cafe["id"]
+
+    # نام اشتباه: حذف کامل رد می‌شود
+    wrong = client.delete(
+        f"/api/v1/admin/restaurants/{cafe_id}/purge", params={"confirm_name": "ASHGHAL"}
+    )
+    assert wrong.status_code == 400
+
+    # کافه همچنان سر جایش است
+    listed = client.get("/api/v1/admin/restaurants").json()
+    assert [item["id"] for item in listed] == [cafe_id]
+
+
+def test_purge_permanently_deletes_cafe_owner_and_menu_items(admin_context):
+    client = admin_context
+    login(client, ADMIN_USERNAME, ADMIN_PASSWORD)
+    cafe = create_cafe(client, name="کافه ونوشه", owner_username="vonooshe").json()
+    cafe_id = cafe["id"]
+
+    # یک دسته و یک آیتم منو بساز
+    owner = login(client, "vonooshe", "Teras@1234")
+    assert owner.status_code == 200
+    created_category = client.post(
+        f"/api/v1/restaurants/{cafe['slug']}/categories",
+        json={"name": "نوشیدنی"},
+    )
+    assert created_category.status_code == 200, created_category.text
+    created_item = client.post(
+        f"/api/v1/restaurants/{cafe['slug']}/items",
+        json={
+            "name": "لاته",
+            "item_key": "latte",
+            "description": "اسپرسو با شیر",
+            "category": "نوشیدنی",
+            "price_amount": 100000,
+        },
+    )
+    assert created_item.status_code == 200, created_item.text
+    client.post("/api/v1/auth/logout")
+
+    # حذف کامل با نام درست
+    login(client, ADMIN_USERNAME, ADMIN_PASSWORD)
+    purge = client.delete(
+        f"/api/v1/admin/restaurants/{cafe_id}/purge",
+        params={"confirm_name": "کافه ونوشه"},
+    )
+    assert purge.status_code == 200, purge.text
+    assert "برای همیشه" in purge.json()["message"]
+
+    # دیگر در فهرست نیست
+    assert [item["id"] for item in client.get("/api/v1/admin/restaurants").json()] == []
+
+    # منوی عمومی هم ۴۰۴ می‌دهد
+    assert client.get(f"/api/v1/restaurants/{cafe['slug']}/menu").status_code == 404
+
+    # و صاحب حذف‌شده نمی‌تواند وارد شود
+    assert login(client, "vonooshe", "Teras@1234").status_code == 401
+
+
+def test_purge_requires_admin(admin_context):
+    client = admin_context
+    login(client, ADMIN_USERNAME, ADMIN_PASSWORD)
+    cafe = create_cafe(client, name="تراس").json()
+    client.post("/api/v1/auth/logout")
+    assert client.delete(
+        f"/api/v1/admin/restaurants/{cafe['id']}/purge",
+        params={"confirm_name": "تراس"},
+    ).status_code == 401

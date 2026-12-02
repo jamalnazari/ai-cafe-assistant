@@ -159,3 +159,9 @@ class RestaurantAdminOut(BaseModel):
 class AdminMessage(BaseModel):
     message: str
     restaurant: RestaurantAdminOut | None = None
+
+
+class AdminPurgeRequest(BaseModel):
+    """تأیید حذف کامل: مدیر باید نام دقیق مجموعه را تایپ کند تا حذف نهایی انجام شود."""
+
+    confirm_name: str = Field(min_length=1, max_length=60)

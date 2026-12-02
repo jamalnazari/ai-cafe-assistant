@@ -18,11 +18,13 @@ import {
   Power,
   Printer,
   QrCode,
+  Search,
   ShieldCheck,
   Store,
   Trash2,
   UserRound,
   UtensilsCrossed,
+  X,
 } from "lucide-react";
 
 import Modal from "@/components/ui/modal";
@@ -153,6 +155,12 @@ export default function AdminClient({
   const [deleteTarget, setDeleteTarget] = useState<AdminRestaurant | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
+
+  // --- جست‌وجوی کافه‌ها و حذف کامل (purge) ---
+  const [searchQuery, setSearchQuery] = useState("");
+  const [purgeTarget, setPurgeTarget] = useState<AdminRestaurant | null>(null);
+  const [purgeConfirm, setPurgeConfirm] = useState("");
+  const [purging, setPurging] = useState(false);
 
   // --- کلیدهای سرویس هوش مصنوعی ---
   const [llmKeys, setLlmKeys] = useState<LlmApiKey[]>([]);
@@ -361,13 +369,65 @@ export default function AdminClient({
     }
   };
 
+  // کافه‌های فیلترشده بر اساس جست‌وجو (نام، نشانی، کاربر، شهر یا برچسب)
+  const visibleRestaurants = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return restaurants;
+    return restaurants.filter((cafe) => {
+      const haystack = [
+        cafe.name,
+        `${cafe.label_word ?? ""} ${cafe.name}`,
+        cafe.slug,
+        cafe.owner_username ?? "",
+        cafe.city ?? "",
+        (cafe.cuisine_tags ?? []).join(" "),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(query);
+    });
+  }, [restaurants, searchQuery]);
+
+  const confirmPurge = async () => {
+    if (!purgeTarget || purging) return;
+    if (purgeConfirm.trim() !== purgeTarget.name) {
+      push("نام تأیید با نام کافه مطابقت ندارد.", "error");
+      return;
+    }
+    setPurging(true);
+    try {
+      const response = await fetch(
+        `/api/v1/admin/restaurants/${purgeTarget.id}/purge?confirm_name=${encodeURIComponent(
+          purgeTarget.name,
+        )}`,
+        { method: "DELETE", credentials: "same-origin" },
+      );
+      if (response.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      if (!response.ok) {
+        throw new Error(await getError(response, "حذف کامل کافه ناموفق بود."));
+      }
+      const data = (await response.json()) as { message: string };
+      setRestaurants((current) =>
+        current.filter((cafe) => cafe.id !== purgeTarget.id),
+      );
+      setPurgeTarget(null);
+      setPurgeConfirm("");
+      push(data.message ?? "کافه برای همیشه حذف شد.");
+    } catch (error) {
+      push(error instanceof Error ? error.message : "حذف کامل ناموفق بود.", "error");
+    } finally {
+      setPurging(false);
+    }
+  };
+
   const openCreate = () => {
     setForm(EMPTY_FORM);
     setFormError(null);
     setShowCreate(true);
-  };
-
-  const openEdit = (cafe: AdminRestaurant) => {
+  };  const openEdit = (cafe: AdminRestaurant) => {
     setForm({
       name: cafe.name,
       label_word: cafe.label_word,
@@ -917,6 +977,40 @@ export default function AdminClient({
           </p>
         )}
 
+        {/* نوار جست‌وجوی کافه‌ها */}
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="جست‌وجو بر اساس نام، نشانی، کاربر، شهر یا برچسب…"
+            aria-label="جست‌وجوی کافه‌ها"
+            className="w-full rounded-2xl border border-line bg-surface px-4 py-3 ps-10 text-[11px] text-ink shadow-card outline-none transition-colors placeholder:text-ink-faint focus:border-primary focus:ring-4 focus:ring-primary/15"
+          />
+          {searchQuery.trim() && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              aria-label="پاک کردن جست‌وجو"
+              className="absolute end-3 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full text-ink-faint transition-colors hover:bg-surface-muted hover:text-ink"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        {searchQuery.trim() && (
+          <p className="text-[10px] text-ink-faint">
+            {visibleRestaurants.length === 0
+              ? "نتیجه‌ای یافت نشد."
+              : `${formatNumber(visibleRestaurants.length)} کافه پیدا شد`}
+          </p>
+        )}
+
         {restaurants.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-line bg-surface-muted/40 p-8 text-center">
             <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-primary-soft text-primary">
@@ -927,9 +1021,19 @@ export default function AdminClient({
               با دکمهٔ «افزودن کافه» اولین کافه و کاربرش را بسازید.
             </p>
           </div>
+        ) : restaurants.length > 0 && visibleRestaurants.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-line bg-surface-muted/40 p-8 text-center">
+            <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-surface-muted text-ink-faint">
+              <Search className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <h3 className="mt-3 text-sm font-black">نتیجه‌ای برای «{searchQuery.trim()}» نیست</h3>
+            <p className="mt-1 text-[11px] text-ink-faint">
+              عبارت دیگری را امتحان کنید یا دکمهٔ پاک‌کردن جست‌وجو را بزنید.
+            </p>
+          </div>
         ) : (
           <ul className="space-y-3">
-            {restaurants.map((cafe) => (
+            {visibleRestaurants.map((cafe) => (
               <li
                 key={cafe.id}
                 className={cn(
@@ -1017,12 +1121,25 @@ export default function AdminClient({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setDeleteTarget(cafe)}
-                      aria-label="حذف کافه"
-                      title="حذف"
-                      className="grid h-8 w-8 place-items-center rounded-xl border border-line bg-surface-muted text-ink-faint transition-colors hover:border-danger/40 hover:text-danger"
+                      onClick={() => {
+                        setPurgeTarget(cafe);
+                        setPurgeConfirm("");
+                      }}
+                      aria-label={`حذف کامل ${cafe.name} (غیرقابل بازگشت)`}
+                      title="حذف کامل و برای همیشه"
+                      className="grid h-8 w-8 place-items-center rounded-xl border border-danger/25 bg-danger-soft/40 text-danger transition-colors hover:border-danger/60 hover:bg-danger-soft"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="absolute -end-0.5 -top-0.5 h-2 w-2 rounded-full border-2 border-surface bg-danger" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(cafe)}
+                      aria-label="غیرفعال‌کردن کافه"
+                      title="غیرفعال‌کردن (قابل بازگشت)"
+                      className="grid h-8 w-8 place-items-center rounded-xl border border-line bg-surface-muted text-ink-faint transition-colors hover:border-warning/40 hover:text-warning"
+                    >
+                      <Power className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -1369,6 +1486,74 @@ export default function AdminClient({
               type="button"
               onClick={() => setDeleteTarget(null)}
               disabled={deleting}
+              className="rounded-xl border border-line bg-surface px-4 py-2.5 text-[11px] font-bold text-ink-soft transition-colors hover:bg-surface-muted disabled:opacity-50"
+            >
+              انصراف
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* حذف کامل و برای همیشه (purge) */}
+      <Modal
+        open={purgeTarget !== null}
+        onClose={() => !purging && setPurgeTarget(null)}
+        labelledBy="purge-cafe-title"
+        showClose={false}
+        className="sm:max-w-md"
+      >
+        <div className="p-5">
+          <div className="flex items-start gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-danger-soft text-danger">
+              <Trash2 className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <h2 id="purge-cafe-title" className="text-sm font-black text-danger">
+                حذف کامل {purgeTarget ? `${purgeTarget.label_word} ${purgeTarget.name}` : ""}
+              </h2>
+              <p className="mt-1 text-[11px] leading-6 text-ink-soft">
+                این عمل <strong className="text-danger">غیرقابل بازگشت</strong> است: منوی کامل، تصاویر،
+                حساب صاحب کافه و نشست‌های او برای همیشه حذف می‌شوند و دیگر نمی‌توانید
+                کافه را بازیابی کنید.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 rounded-2xl border border-danger/25 bg-danger-soft/40 p-3">
+            <p className="text-[11px] font-bold text-danger">
+              برای تأیید، نام دقیق مجموعه را تایپ کنید:
+            </p>
+            <input
+              type="text"
+              value={purgeConfirm}
+              onChange={(event) => setPurgeConfirm(event.target.value)}
+              disabled={purging}
+              placeholder={purgeTarget?.name ?? ""}
+              dir="rtl"
+              className="mt-2 w-full rounded-xl border border-danger/30 bg-surface px-3 py-2.5 text-[11px] text-ink outline-none placeholder:text-ink-faint focus:border-danger focus:ring-4 focus:ring-danger/15 disabled:opacity-60"
+              aria-label="نام مجموعه برای تأیید حذف کامل"
+              autoFocus
+            />
+          </div>
+
+          <div className="mt-4 flex gap-2">
+            <button
+              type="button"
+              onClick={() => void confirmPurge()}
+              disabled={purging || purgeConfirm.trim() !== (purgeTarget?.name ?? "")}
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-danger px-4 py-2.5 text-[11px] font-bold text-white transition-colors hover:bg-danger/90 disabled:opacity-40"
+            >
+              {purging ? (
+                <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+              )}
+              {purging ? "در حال حذف…" : "حذف کامل برای همیشه"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPurgeTarget(null)}
+              disabled={purging}
               className="rounded-xl border border-line bg-surface px-4 py-2.5 text-[11px] font-bold text-ink-soft transition-colors hover:bg-surface-muted disabled:opacity-50"
             >
               انصراف

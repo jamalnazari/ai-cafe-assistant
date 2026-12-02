@@ -18,7 +18,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select, text, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -52,6 +52,7 @@ from app.providers.llm import LLMUnavailableError, build_racing_provider
 from app.repositories.menu_repository import SqlAlchemyMenuRepository
 from app.schemas.admin import (
     AdminMessage,
+    AdminPurgeRequest,
     RestaurantAdminOut,
     RestaurantAdminUpdate,
     RestaurantCreate,
@@ -1412,3 +1413,71 @@ async def admin_restore_restaurant(
     await db.commit()
     await db.refresh(restaurant)
     return await to_admin_out(db, restaurant)
+
+
+@app.delete(
+    "/api/v1/admin/restaurants/{restaurant_id}/purge",
+    response_model=AdminMessage,
+)
+async def admin_purge_restaurant(
+    restaurant_id: int,
+    confirm_name: str,
+    db: AsyncSession = Depends(get_db),
+    _admin: UserModel = Depends(get_current_admin),
+) -> AdminMessage:
+    """حذف کامل و برگشت‌ناپذیر مجموعه به‌همراه منو، کاربر و نشست‌ها.
+
+    برخلاف DELETE عادی (که فقط غیرفعال می‌کند)، این مسیر همهٔ رکوردهای
+    دیتابیس و فایل‌های تصویری مرتبط را فیزیکی حذف می‌کند؛ به همین دلیل
+    مدیر باید نام دقیق مجموعه را به‌عنوان تأیید صریح بفرستد.
+    """
+    restaurant = await get_restaurant_by_id_or_404(db, restaurant_id)
+    if confirm_name.strip() != restaurant.name:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="نام تأیید با نام کافه مطابقت ندارد؛ حذف کامل انجام نشد.",
+        )
+
+    owner = await owner_of_restaurant(db, restaurant.id)
+    if owner is not None:
+        # حذف نشست‌های فعال صاحب کافه
+        await db.execute(
+            delete(AuthSessionModel).where(AuthSessionModel.user_id == owner.id)
+        )
+        await db.delete(owner)
+
+    # حذف فایل‌های تصویری آیتم‌های منو از دیسک (در پس‌زمینهٔ تراکنش، چون
+    # وجود فایل برای موفقیت حذف حیاتی نیست).
+    item_images = (
+        await db.execute(
+            select(MenuItemModel.image_filename).where(
+                MenuItemModel.restaurant_id == restaurant.id
+            )
+        )
+    ).scalars()
+    for filename in item_images:
+        if filename:
+            menu_image_service.delete_image(filename)
+
+    # حذف لوگو و تصویر پس‌زمینه از دیسک
+    branding_image_service.delete_image(restaurant.logo_filename)
+    branding_image_service.delete_image(restaurant.background_filename)
+
+    # حذف رکوردهای دیتابیس (آیتم‌ها، دسته‌ها و خود کافه)
+    await db.execute(
+        delete(MenuItemModel).where(MenuItemModel.restaurant_id == restaurant.id)
+    )
+    await db.execute(
+        delete(MenuCategoryModel).where(
+            MenuCategoryModel.restaurant_id == restaurant.id
+        )
+    )
+    await db.delete(restaurant)
+    await db.commit()
+
+    return AdminMessage(
+        message=(
+            f"کافهٔ «{restaurant.name}» به‌همراه منو، تصاویر و حساب صاحب آن "
+            "برای همیشه حذف شد. این عمل قابل بازگشت نیست."
+        )
+    )

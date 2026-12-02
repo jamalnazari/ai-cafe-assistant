@@ -43,3 +43,4 @@ vps-backups/
 .acl-recovery/
 apps/api/.test-tmp/
 apps/api/.tmp-pip/
+ssh-deploy-keys/
